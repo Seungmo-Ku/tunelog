@@ -6,6 +6,7 @@ import { Journal } from '@/models/journal-schema.model'
 import { Topster } from '@/models/topster-schema.model'
 import { PipelineStage } from 'mongoose'
 import { findUserByCookie } from '@/libs/utils/password'
+import { toViewer, visibleFilter } from '@/libs/api-server/visibility'
 
 
 export const GET = async (req: NextRequest) => { // 모든 커뮤니티 게시글 가져오기
@@ -31,18 +32,7 @@ export const GET = async (req: NextRequest) => { // 모든 커뮤니티 게시�
             nextCursor: null
         })
     }
-    const deletionQuery = { deleted: false }
-    const accessConditionQuery = user ? [
-        { public: true, onlyFollowers: false },
-        { public: true, onlyFollowers: true, uid: { $in: user.followingUids } },
-        { uid: user._id.toString() }
-    ] : [
-        { public: true, onlyFollowers: false }
-    ]
-    const baseQuery = {
-        ...deletionQuery,
-        $or: accessConditionQuery
-    }
+    const baseQuery = visibleFilter(toViewer(user))
     const userQuery = (filter === 'all' || !user) ? {} : { uid: { $in: user.followingUids } }
     
     const finalQuery = { ...baseQuery, ...cursorQuery, ...userQuery }

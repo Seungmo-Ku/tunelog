@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/libs/api-server/mongoose'
 import { Journal } from '@/models/journal-schema.model'
 import { findUserByCookie } from '@/libs/utils/password'
+import { toViewer, visibleFilter } from '@/libs/api-server/visibility'
 
 
 export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -13,19 +14,9 @@ export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: 
     
     const user = await findUserByCookie()
     
-    const userQuery = user ?
-        {
-            $or: [
-                { public: true, onlyFollowers: false },
-                { public: true, onlyFollowers: true, uid: { $in: user.followingUids } },
-                { uid: user._id.toString() }
-            ]
-        } :
-        {
-            public: true, onlyFollowers: false
-        }
+    const userQuery = visibleFilter(toViewer(user))
     
-    const journal = await Journal.findOne({ _id: id, deleted: false, ...userQuery }).select('-password')
+    const journal = await Journal.findOne({ _id: id, ...userQuery }).select('-password')
     if (!journal) {
         return new Response(JSON.stringify({ error: 'Journal not found' }), { status: 404 })
     }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/libs/api-server/mongoose'
 import { findUserByCookie } from '@/libs/utils/password'
 import { Rating } from '@/models/rating-schema.model'
+import { canView, toViewer } from '@/libs/api-server/visibility'
 
 
 export const POST = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -12,7 +13,7 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const rating = await Rating.findById(id)
-    if (!rating) {
+    if (!rating || !canView(rating, toViewer(user))) {
         return NextResponse.json({ error: 'Rating not found' }, { status: 404 })
     }
     if (rating.likedUids.includes(user._id.toString())) {

@@ -4,6 +4,7 @@ import { findUserByCookie } from '@/libs/utils/password'
 import { Journal } from '@/models/journal-schema.model'
 import { isEmpty } from 'lodash'
 import { IReply } from '@/libs/interfaces/rating.interface'
+import { canView, toViewer } from '@/libs/api-server/visibility'
 
 
 export const POST = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -14,7 +15,8 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const journal = await Journal.findById(id)
-    if (!journal) {
+    // 볼 수 없는 글(비공개·팔로워 공개·삭제)에는 댓글을 못 달고, 존재 여부도 알려주지 않는다
+    if (!journal || !canView(journal, toViewer(user))) {
         return NextResponse.json({ error: 'Journal not found' }, { status: 404 })
     }
     const body = await req.json()
@@ -33,8 +35,9 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
     journal.replies.push(newReply)
     await journal.save()
     
-    const object = journal.toObject()
-    return NextResponse.json(object, { status: 201 }) // 201 Created
+    // 예전엔 글 전체(toObject)를 돌려줘서 본문·다른 댓글까지 나갔음 → 방금 만든 댓글만 (클라이언트 타입 ReplyResponse = IReply와 같음)
+    const created = journal.replies[journal.replies.length - 1]
+    return NextResponse.json(created, { status: 201 }) // 201 Created
 }
 
 export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -44,8 +47,9 @@ export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: 
     const cursor = searchParams.get('cursor') // updatedAt 값 (ISO string)
     
     await connectDB()
+    const user = await findUserByCookie()
     const journal = await Journal.findById(id)
-    if (!journal) {
+    if (!journal || !canView(journal, toViewer(user))) {
         return NextResponse.json({ error: 'Journal not found' }, { status: 404 })
     }
     let replies = (journal.replies as IReply[]).filter(reply => !reply.deleted)

@@ -3,6 +3,7 @@ import { isEmpty } from 'lodash'
 import { connectDB } from '@/libs/api-server/mongoose'
 import { Journal } from '@/models/journal-schema.model'
 import { findUserByCookie } from '@/libs/utils/password'
+import { toViewer, visibleFilter } from '@/libs/api-server/visibility'
 
 
 export const GET = async (req: NextRequest) => {
@@ -15,23 +16,12 @@ export const GET = async (req: NextRequest) => {
     
     const user = await findUserByCookie()
     
-    const userQuery = user ?
-        {
-            $or: [
-                { public: true, onlyFollowers: false },
-                { public: true, onlyFollowers: true, uid: { $in: user.followingUids } },
-                { uid: user._id.toString() }
-            ]
-        } :
-        {
-            public: true, onlyFollowers: false
-        }
+    const userQuery = visibleFilter(toViewer(user))
     
     // 쿼리 조건 구성
     const baseQuery = {
         'subjects.spotifyId': spotifyId,
-        deleted: false,
-        ...userQuery
+        ...userQuery // deleted: false 포함
     }
     
     const query = cursor ?

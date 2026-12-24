@@ -4,6 +4,7 @@ import { findUserByCookie } from '@/libs/utils/password'
 import { Rating } from '@/models/rating-schema.model'
 import { IReply } from '@/libs/interfaces/rating.interface'
 import { isEmpty } from 'lodash'
+import { canView, toViewer } from '@/libs/api-server/visibility'
 
 
 export const POST = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -14,7 +15,8 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const rating = await Rating.findById(id)
-    if (!rating) {
+    // 볼 수 없는 글(비공개·팔로워 공개·삭제)에는 댓글을 못 달고, 존재 여부도 알려주지 않는다
+    if (!rating || !canView(rating, toViewer(user))) {
         return NextResponse.json({ error: 'Rating not found' }, { status: 404 })
     }
     const body = await req.json()
@@ -32,8 +34,9 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
     }
     rating.replies.push(newReply)
     await rating.save()
-    const object = rating.toObject()
-    return NextResponse.json(object, { status: 201 }) // 201 Created
+    // 예전엔 글 전체(toObject)를 돌려줘서 본문·다른 댓글까지 나갔음 → 방금 만든 댓글만 (클라이언트 타입 ReplyResponse = IReply와 같음)
+    const created = rating.replies[rating.replies.length - 1]
+    return NextResponse.json(created, { status: 201 }) // 201 Created
 }
 
 export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -43,8 +46,9 @@ export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: 
     const cursor = searchParams.get('cursor') // updatedAt 값 (ISO string)
     
     await connectDB()
+    const user = await findUserByCookie()
     const rating = await Rating.findById(id)
-    if (!rating) {
+    if (!rating || !canView(rating, toViewer(user))) {
         return NextResponse.json({ error: 'Rating not found' }, { status: 404 })
     }
     let replies = (rating.replies as IReply[]).filter(reply => !reply.deleted)
