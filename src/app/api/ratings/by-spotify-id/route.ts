@@ -3,6 +3,7 @@ import { connectDB } from '@/libs/api-server/mongoose'
 import { Rating } from '@/models/rating-schema.model'
 import { isEmpty } from 'lodash'
 import { findUserByCookie } from '@/libs/utils/password'
+import { toViewer, visibleFilter } from '@/libs/api-server/visibility'
 
 
 export const GET = async (req: NextRequest) => {
@@ -15,22 +16,12 @@ export const GET = async (req: NextRequest) => {
     
     const user = await findUserByCookie()
     
-    const userQuery = user ?
-        {
-            $or: [
-                { public: true, onlyFollowers: false },
-                { public: true, onlyFollowers: true, uid: { $in: user.followingUids } },
-                { uid: user._id.toString() }
-            ]
-        } :
-        {
-            public: true, onlyFollowers: false
-        }
+    const userQuery = visibleFilter(toViewer(user))
     
     // 쿼리 객체 생성
     const query = cursor
-                  ? { createdAt: { $lt: new Date(cursor) }, spotifyId, deleted: false, ...userQuery }
-                  : { spotifyId, deleted: false, ...userQuery }
+                  ? { createdAt: { $lt: new Date(cursor) }, spotifyId, ...userQuery }
+                  : { spotifyId, ...userQuery }
     
     const ratings = await Rating.find(query)
                                 .select('-password') // 비밀번호는 제외

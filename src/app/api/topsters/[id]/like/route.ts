@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/libs/api-server/mongoose'
 import { findUserByCookie } from '@/libs/utils/password'
 import { Topster } from '@/models/topster-schema.model'
+import { canView, toViewer } from '@/libs/api-server/visibility'
 
 
 export const POST = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -12,7 +13,7 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const topster = await Topster.findById(id)
-    if (!topster) {
+    if (!topster || !canView(topster, toViewer(user))) {
         return NextResponse.json({ error: 'Topster not found' }, { status: 404 })
     }
     if (topster.likedUids.includes(user._id.toString())) {

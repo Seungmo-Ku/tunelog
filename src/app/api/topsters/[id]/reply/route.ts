@@ -4,6 +4,7 @@ import { findUserByCookie } from '@/libs/utils/password'
 import { Topster } from '@/models/topster-schema.model'
 import { isEmpty } from 'lodash'
 import { IReply } from '@/libs/interfaces/rating.interface'
+import { canView, toViewer } from '@/libs/api-server/visibility'
 
 
 export const POST = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -14,7 +15,8 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const topster = await Topster.findById(id)
-    if (!topster) {
+    // 볼 수 없는 글(비공개·팔로워 공개·삭제)에는 댓글을 못 달고, 존재 여부도 알려주지 않는다
+    if (!topster || !canView(topster, toViewer(user))) {
         return NextResponse.json({ error: 'Topster not found' }, { status: 404 })
     }
     const body = await req.json()
@@ -32,8 +34,9 @@ export const POST = async (req: NextRequest, { params }: { params: Promise<{ id:
     }
     topster.replies.push(newReply)
     await topster.save()
-    const object = topster.toObject()
-    return NextResponse.json(object, { status: 201 }) // 201 Created
+    // 예전엔 글 전체(toObject)를 돌려줘서 본문·다른 댓글까지 나갔음 → 방금 만든 댓글만 (클라이언트 타입 ReplyResponse = IReply와 같음)
+    const created = topster.replies[topster.replies.length - 1]
+    return NextResponse.json(created, { status: 201 }) // 201 Created
 }
 
 export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -43,8 +46,9 @@ export const GET = async (req: NextRequest, { params }: { params: Promise<{ id: 
     const cursor = searchParams.get('cursor') // updatedAt 값 (ISO string)
     
     await connectDB()
+    const user = await findUserByCookie()
     const topster = await Topster.findById(id)
-    if (!topster) {
+    if (!topster || !canView(topster, toViewer(user))) {
         return NextResponse.json({ error: 'Topster not found' }, { status: 404 })
     }
     let replies = (topster.replies as IReply[]).filter(reply => !reply.deleted)
